@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>裕文國小資源班－micro:bit 藍牙按鈕計數器</title>
+  <title>裕文國小資源班－藍牙按鈕 & NFC 雙模計數器</title>
   <style>
     body {
       font-family: "標楷體", "PingFang TC", sans-serif;
       background-color: #f4f7f6;
       margin: 0;
-      padding: 16px;
+      padding: 14px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -20,9 +20,9 @@
       max-width: 850px;
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
       justify-content: center;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       background: #fff;
       padding: 12px;
       border-radius: 12px;
@@ -30,8 +30,8 @@
     }
     button, .file-label {
       font-family: inherit;
-      font-size: 18px;
-      padding: 12px 16px;
+      font-size: 16px;
+      padding: 10px 14px;
       border: none;
       border-radius: 8px;
       cursor: pointer;
@@ -39,6 +39,7 @@
     }
     .btn-connect { background-color: #2e7d32; color: white; }
     .btn-connect.connected { background-color: #1565c0; }
+    .btn-unlock { background-color: #6a1b9a; color: white; }
     .btn-audio { background-color: #ef6c00; color: white; }
     .btn-export { background-color: #00838f; color: white; }
     .btn-reset { background-color: #c62828; color: white; }
@@ -48,29 +49,29 @@
       max-width: 850px;
       background: white;
       border-radius: 20px;
-      padding: 36px 20px;
+      padding: 30px 16px;
       box-shadow: 0 6px 20px rgba(0,0,0,0.12);
     }
     .status-banner {
-      font-size: 36px;
+      font-size: 30px;
       font-weight: bold;
       color: #d84315;
-      min-height: 52px;
-      margin-bottom: 10px;
+      min-height: 44px;
+      margin-bottom: 8px;
     }
     .count-number {
-      font-size: 170px;
+      font-size: 150px;
       font-weight: bold;
       color: #1b5e20;
       line-height: 1.05;
       margin: 10px 0;
     }
     .hint-box {
-      margin-top: 20px;
-      font-size: 20px;
+      margin-top: 16px;
+      font-size: 18px;
       color: #444;
       background: #e8f5e9;
-      padding: 10px 20px;
+      padding: 10px 18px;
       border-radius: 10px;
       display: inline-block;
     }
@@ -85,21 +86,22 @@
 <body>
 
   <div class="toolbar">
-    <button id="connectBtn" class="btn-connect">1. 藍牙連接 micro:bit</button>
-    <button id="testYuwenBtn" class="btn-audio">2. 試播「裕文好融合」</button>
+    <button id="connectBtn" class="btn-connect">iPad 連 micro:bit 藍牙</button>
+    <button id="unlockBtn" class="btn-unlock">Sony 手機啟動語音</button>
+    <button id="testYuwenBtn" class="btn-audio">試播臺語(+1)</button>
     <label class="file-label btn-audio">
-      更換其他音檔
+      更換音檔
       <input type="file" id="audioInput" style="display:none;">
     </label>
-    <button id="exportBtn" class="btn-export">放學匯出紀錄 (CSV)</button>
+    <button id="exportBtn" class="btn-export">匯出紀錄(CSV)</button>
     <button id="resetBtn" class="btn-reset">隔天歸零</button>
   </div>
 
   <div class="main-card">
-    <div id="banner" class="status-banner">請先點選上方「1. 藍牙連接 micro:bit」</div>
-    <div style="font-size: 22px; color: #555;" id="todayDate"></div>
+    <div id="banner" class="status-banner">請連接 micro:bit 藍牙，或拿 NFC 貼紙感應手機</div>
+    <div style="font-size: 20px; color: #555;" id="todayDate"></div>
     <div class="count-number" id="countDisplay">0</div>
-    <div class="hint-box">按下綠色大按鈕或 micro:bit 任意鍵 ＝ <b>計數 +1</b> ＋ <b>裕文好融合（臺語）</b></div>
+    <div class="hint-box">按實體按鈕 或 感應 NFC 貼紙 ＝ <b>計數 +1</b> ＋ <b>裕文好融合（臺語）</b></div>
   </div>
 
   <!-- 自動載入同資料夾的 yuwen.m4a 或 yuwen.mp3 -->
@@ -131,9 +133,25 @@
       }
     });
 
-    document.getElementById('testYuwenBtn').addEventListener('click', triggerUnifiedAction);
+    function playYuwenVoice(currentCount) {
+      yuwenAudio.currentTime = 0;
+      yuwenAudio.play().catch(() => {
+        window.speechSynthesis.cancel();
+        const msg = new SpeechSynthesisUtterance(`裕文好融合，第 ${currentCount} 次`);
+        msg.lang = 'zh-TW';
+        window.speechSynthesis.speak(msg);
+      });
+    }
 
-    function triggerUnifiedAction() {
+    // 統一觸發函式（支援 micro:bit 與 NFC 兩種來源標記）
+    function triggerUnifiedAction(sourceLabel = '按鈕觸發(裕文好融合)') {
+      const now = Date.now();
+      const lastTrigger = parseInt(localStorage.getItem('yuwen_last_trigger') || '0', 10);
+      if (now - lastTrigger < 1000) {
+        return;
+      }
+      localStorage.setItem('yuwen_last_trigger', now.toString());
+
       count += 1;
       countDisplay.innerText = count;
       countDisplay.classList.remove('animate-pop');
@@ -145,17 +163,12 @@
       void banner.offsetWidth;
       banner.classList.add('animate-pop');
 
-      yuwenAudio.currentTime = 0;
-      yuwenAudio.play().catch(() => {
-        const msg = new SpeechSynthesisUtterance(`裕文好融合，第 ${count} 次`);
-        msg.lang = 'zh-TW';
-        window.speechSynthesis.speak(msg);
-      });
+      playYuwenVoice(count);
 
       records.push({
         date: todayStr,
         time: new Date().toLocaleTimeString('zh-TW'),
-        action: '按鈕觸發(裕文好融合)',
+        action: sourceLabel,
         total: count
       });
       saveData();
@@ -166,8 +179,25 @@
       localStorage.setItem('yuwen_records', JSON.stringify(records));
     }
 
+    // Sony 手機上課前手動啟動語音權限
+    document.getElementById('unlockBtn').addEventListener('click', () => {
+      yuwenAudio.play().then(() => {
+        yuwenAudio.pause();
+        yuwenAudio.currentTime = 0;
+        document.getElementById('unlockBtn').innerText = "語音已啟動 ✓";
+        banner.innerText = "Sony 手機準備就緒！請感應 NFC 貼紙";
+      }).catch(() => {
+        document.getElementById('unlockBtn').innerText = "已啟動備援語音 ✓";
+      });
+    });
+
+    document.getElementById('testYuwenBtn').addEventListener('click', () => {
+      localStorage.setItem('yuwen_last_trigger', '0');
+      triggerUnifiedAction('手動試播(裕文好融合)');
+    });
+
     document.getElementById('exportBtn').addEventListener('click', () => {
-      let csv = "\uFEFF日期,時間,動作項目,當時累計次數\n";
+      let csv = "\uFEFF日期,時間,觸發管道,當時累計次數\n";
       records.forEach(r => {
         csv += `${r.date},${r.time},${r.action},${r.total}\n`;
       });
@@ -175,7 +205,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `裕文按鈕紀錄_${todayStr.replace(/\//g, '-')}.csv`;
+      a.download = `裕文融合紀錄_${todayStr.replace(/\//g, '-')}.csv`;
       a.click();
     });
 
@@ -189,6 +219,7 @@
       }
     });
 
+    // === 管道一：iPad 連接 micro:bit 藍牙 ===
     let bleBuffer = '';
     document.getElementById('connectBtn').addEventListener('click', async () => {
       if (!navigator.bluetooth) {
@@ -196,7 +227,6 @@
         return;
       }
       try {
-        // 先解除 iPad 網頁自動播放聲音的限制
         yuwenAudio.play().then(() => {
           yuwenAudio.pause();
           yuwenAudio.currentTime = 0;
@@ -219,7 +249,7 @@
           bleBuffer = lines.pop();
           for (let line of lines) {
             if (line.trim() === 'TRIGGER') {
-              triggerUnifiedAction();
+              triggerUnifiedAction('micro:bit按鈕(裕文好融合)');
             }
           }
         });
@@ -231,6 +261,16 @@
       } catch (error) {
         console.error(error);
         alert("藍牙連線未完成：" + error.message);
+      }
+    });
+
+    // === 管道二：Sony 手機感應 NFC 貼紙 (?trigger=1) ===
+    window.addEventListener('load', () => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('trigger') === '1') {
+        localStorage.setItem('yuwen_last_trigger', '0');
+        triggerUnifiedAction('NFC貼紙感應(裕文好融合)');
+        window.history.replaceState({}, document.title, window.location.pathname);
       }
     });
   </script>
