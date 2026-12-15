@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>裕文國小資源班－micro:bit 藍牙按鈕計數器</title>
+  <style>
+    body {
+      font-family: "標楷體", "PingFang TC", sans-serif;
+      background-color: #f4f7f6;
+      margin: 0;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    .toolbar {
+      width: 100%;
+      max-width: 850px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-bottom: 16px;
+      background: #fff;
+      padding: 12px;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    button, .file-label {
+      font-family: inherit;
+      font-size: 18px;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    .btn-connect { background-color: #2e7d32; color: white; }
+    .btn-connect.connected { background-color: #1565c0; }
+    .btn-audio { background-color: #ef6c00; color: white; }
+    .btn-export { background-color: #00838f; color: white; }
+    .btn-reset { background-color: #c62828; color: white; }
+
+    .main-card {
+      width: 100%;
+      max-width: 850px;
+      background: white;
+      border-radius: 20px;
+      padding: 36px 20px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.12);
+    }
+    .status-banner {
+      font-size: 36px;
+      font-weight: bold;
+      color: #d84315;
+      min-height: 52px;
+      margin-bottom: 10px;
+    }
+    .count-number {
+      font-size: 170px;
+      font-weight: bold;
+      color: #1b5e20;
+      line-height: 1.05;
+      margin: 10px 0;
+    }
+    .hint-box {
+      margin-top: 20px;
+      font-size: 20px;
+      color: #444;
+      background: #e8f5e9;
+      padding: 10px 20px;
+      border-radius: 10px;
+      display: inline-block;
+    }
+    @keyframes pop {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+    .animate-pop { animation: pop 0.35s ease; }
+  </style>
+</head>
+<body>
+
+  <div class="toolbar">
+    <button id="connectBtn" class="btn-connect">1. 藍牙連接 micro:bit</button>
+    <label class="file-label btn-audio">
+      2. 選擇「裕文好融合」臺語錄音
+      <input type="file" id="audioInput" accept="audio/*" style="display:none;">
+    </label>
+    <button id="testYuwenBtn" class="btn-audio">試播臺語</button>
+    <button id="exportBtn" class="btn-export">放學匯出紀錄 (CSV)</button>
+    <button id="resetBtn" class="btn-reset">隔天歸零</button>
+  </div>
+
+  <div class="main-card">
+    <div id="banner" class="status-banner">請先點選上方「1. 藍牙連接 micro:bit」</div>
+    <div style="font-size: 22px; color: #555;" id="todayDate"></div>
+    <div class="count-number" id="countDisplay">0</div>
+    <div class="hint-box">按下 micro:bit 任意鍵 ＝ <b>計數 +1</b> ＋ <b>裕文好融合（臺語）</b></div>
+  </div>
+
+  <audio id="yuwenAudio" preload="auto"></audio>
+
+  <script>
+    const UART_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+    const UART_TX_CHARACTERISTIC_UUID = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+
+    const todayStr = new Date().toLocaleDateString('zh-TW');
+    document.getElementById('todayDate').innerText = `日期：${todayStr}`;
+
+    let records = JSON.parse(localStorage.getItem('yuwen_records') || '[]');
+    let count = parseInt(localStorage.getItem('yuwen_count') || '0', 10);
+
+    const countDisplay = document.getElementById('countDisplay');
+    const banner = document.getElementById('banner');
+    const yuwenAudio = document.getElementById('yuwenAudio');
+    countDisplay.innerText = count;
+
+    document.getElementById('audioInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        yuwenAudio.src = URL.createObjectURL(file);
+        banner.innerText = `已載入語音：${file.name}`;
+      }
+    });
+
+    document.getElementById('testYuwenBtn').addEventListener('click', triggerUnifiedAction);
+
+    function triggerUnifiedAction() {
+      count += 1;
+      countDisplay.innerText = count;
+      countDisplay.classList.remove('animate-pop');
+      void countDisplay.offsetWidth;
+      countDisplay.classList.add('animate-pop');
+
+      banner.innerText = `❤️ 裕文好融合！（第 ${count} 次） ❤️`;
+      banner.classList.remove('animate-pop');
+      void banner.offsetWidth;
+      banner.classList.add('animate-pop');
+
+      yuwenAudio.currentTime = 0;
+      yuwenAudio.play().catch(() => {
+        const msg = new SpeechSynthesisUtterance(`裕文好融合，第 ${count} 次`);
+        msg.lang = 'zh-TW';
+        window.speechSynthesis.speak(msg);
+      });
+
+      records.push({
+        date: todayStr,
+        time: new Date().toLocaleTimeString('zh-TW'),
+        action: '按鈕觸發(裕文好融合)',
+        total: count
+      });
+      saveData();
+    }
+
+    function saveData() {
+      localStorage.setItem('yuwen_count', count);
+      localStorage.setItem('yuwen_records', JSON.stringify(records));
+    }
+
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      let csv = "\uFEFF日期,時間,動作項目,當時累計次數\n";
+      records.forEach(r => {
+        csv += `${r.date},${r.time},${r.action},${r.total}\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `裕文按鈕紀錄_${todayStr.replace(/\//g, '-')}.csv`;
+      a.click();
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      if (confirm("確定要清空目前次數，隔天重新從 0 開始嗎？")) {
+        count = 0;
+        records = [];
+        saveData();
+        countDisplay.innerText = "0";
+        banner.innerText = "已歸零，重新開始！";
+      }
+    });
+
+    let bleBuffer = '';
+    document.getElementById('connectBtn').addEventListener('click', async () => {
+      if (!navigator.bluetooth) {
+        alert("請使用 iPad 的「Bluefy」瀏覽器開啟此網頁，才能連接藍牙！");
+        return;
+      }
+      try {
+        yuwenAudio.load();
+
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ namePrefix: 'BBC micro:bit' }],
+          optionalServices: [UART_SERVICE_UUID]
+        });
+
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(UART_SERVICE_UUID);
+        const characteristic = await service.getCharacteristic(UART_TX_CHARACTERISTIC_UUID);
+
+        await characteristic.startNotifications();
+        characteristic.addEventListener('characteristicvaluechanged', (event) => {
+          const text = new TextDecoder().decode(event.target.value);
+          bleBuffer += text;
+          let lines = bleBuffer.split('\n');
+          bleBuffer = lines.pop();
+          for (let line of lines) {
+            if (line.trim() === 'TRIGGER') {
+              triggerUnifiedAction();
+            }
+          }
+        });
+
+        const btn = document.getElementById('connectBtn');
+        btn.innerText = "藍牙已連線 ✓";
+        btn.classList.add('connected');
+        banner.innerText = "連線成功！請按 micro:bit 的 A 鍵或 B 鍵";
+      } catch (error) {
+        console.error(error);
+        alert("藍牙連線未完成：" + error.message);
+      }
+    });
+  </script>
+</body>
+</html>
