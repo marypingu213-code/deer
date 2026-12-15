@@ -86,11 +86,11 @@
 
   <div class="toolbar">
     <button id="connectBtn" class="btn-connect">1. 藍牙連接 micro:bit</button>
+    <button id="testYuwenBtn" class="btn-audio">2. 試播「裕文好融合」</button>
     <label class="file-label btn-audio">
-      2. 選擇「裕文好融合」臺語錄音
-      <input type="file" id="audioInput" accept="audio/*" style="display:none;">
+      更換其他音檔
+      <input type="file" id="audioInput" style="display:none;">
     </label>
-    <button id="testYuwenBtn" class="btn-audio">試播臺語</button>
     <button id="exportBtn" class="btn-export">放學匯出紀錄 (CSV)</button>
     <button id="resetBtn" class="btn-reset">隔天歸零</button>
   </div>
@@ -99,10 +99,14 @@
     <div id="banner" class="status-banner">請先點選上方「1. 藍牙連接 micro:bit」</div>
     <div style="font-size: 22px; color: #555;" id="todayDate"></div>
     <div class="count-number" id="countDisplay">0</div>
-    <div class="hint-box">按下 micro:bit 任意鍵 ＝ <b>計數 +1</b> ＋ <b>裕文好融合（臺語）</b></div>
+    <div class="hint-box">按下綠色大按鈕或 micro:bit 任意鍵 ＝ <b>計數 +1</b> ＋ <b>裕文好融合（臺語）</b></div>
   </div>
 
-  <audio id="yuwenAudio" preload="auto"></audio>
+  <!-- 自動載入同資料夾的 yuwen.m4a 或 yuwen.mp3 -->
+  <audio id="yuwenAudio" preload="auto">
+    <source src="yuwen.m4a" type="audio/mp4">
+    <source src="yuwen.mp3" type="audio/mpeg">
+  </audio>
 
   <script>
     const UART_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
@@ -192,7 +196,11 @@
         return;
       }
       try {
-        yuwenAudio.load();
+        // 先解除 iPad 網頁自動播放聲音的限制
+        yuwenAudio.play().then(() => {
+          yuwenAudio.pause();
+          yuwenAudio.currentTime = 0;
+        }).catch(() => {});
 
         const device = await navigator.bluetooth.requestDevice({
           filters: [{ namePrefix: 'BBC micro:bit' }],
@@ -219,7 +227,7 @@
         const btn = document.getElementById('connectBtn');
         btn.innerText = "藍牙已連線 ✓";
         btn.classList.add('connected');
-        banner.innerText = "連線成功！請按 micro:bit 的 A 鍵或 B 鍵";
+        banner.innerText = "連線成功！按下按鈕就會播放「裕文好融合」";
       } catch (error) {
         console.error(error);
         alert("藍牙連線未完成：" + error.message);
